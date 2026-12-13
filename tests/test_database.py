@@ -43,9 +43,13 @@ def test_flask_api_end_to_end(client):
     assert r.status_code == 200
 
     # Dashboard & page routes
-    for path in ["/", "/planner", "/assignments", "/performance", "/tracker", "/recommendations", "/reports", "/concepts", "/presentation"]:
+    for path in ["/", "/planner", "/assignments", "/performance", "/tracker", "/recommendations", "/reports"]:
         page_resp = client.get(path)
         assert page_resp.status_code == 200
+
+    # Removed Academic Evaluation routes should return 404
+    assert client.get("/concepts").status_code == 404
+    assert client.get("/presentation").status_code == 404
 
     dash = client.get("/api/dashboard").get_json()
     assert dash["kpis"]["total_subjects"] == 5
@@ -58,16 +62,6 @@ def test_flask_api_end_to_end(client):
     pdf_resp = client.get("/api/reports/export/pdf")
     assert pdf_resp.status_code == 200
     assert pdf_resp.data.startswith(b"%PDF")
-
-    # Run all 12 APP syllabus unit demos via API (Units 1-11 succeed, Unit 12 honestly reports disconnected if no Mongo)
-    for unit_num in range(1, 13):
-        u_resp = client.post(f"/api/concepts/run/{unit_num}", json={})
-        assert u_resp.status_code == 200
-        u_data = u_resp.get_json()
-        assert u_data["unit_number"] == unit_num
-        assert len(u_data["source_code"]) > 50
-        if unit_num <= 11:
-            assert u_data["success"] is True
 
     # Invalid marks via API should return 400
     bad_marks = client.post(

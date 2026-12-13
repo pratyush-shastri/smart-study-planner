@@ -5,10 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}Smart Study Planner{% endblock %} | APP AAT Project</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -31,22 +28,6 @@
         <li><a href="/tracker" class="nav-link {% if active_page == 'tracker' %}active{% endif %}">Study Hours Tracker</a></li>
         <li><a href="/recommendations" class="nav-link {% if active_page == 'recommendations' %}active{% endif %}">Recommendations</a></li>
         <li><a href="/reports" class="nav-link {% if active_page == 'reports' %}active{% endif %}">Reports (CSV / PDF)</a></li>
-      </ul>
-
-      <div class="nav-section-label">Academic Evaluation</div>
-      <ul class="nav-list">
-        <li>
-          <a href="/concepts" class="nav-link {% if active_page == 'concepts' %}active{% endif %}">
-            APP Syllabus Concepts
-            <span class="nav-badge">12 Units</span>
-          </a>
-        </li>
-        <li>
-          <a href="/presentation" class="nav-link {% if active_page == 'presentation' %}active{% endif %}">
-            Faculty Presentation
-            <span class="nav-badge">AAT</span>
-          </a>
-        </li>
       </ul>
 
       <div class="sidebar-footer">

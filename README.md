@@ -2,7 +2,7 @@
 
 **Course:** Advanced Python Programming (APP) &mdash; 3rd Semester Engineering Open-Ended Project (AAT)
 
-A full-stack Python Flask academic productivity web application combining a real student study planner, assignment tracker, performance analyzer, report exporter (CSV/PDF/Matplotlib), and an interactive **Code Lab** demonstrating all 12 units of the Advanced Python Programming syllabus.
+A full-stack Python Flask academic productivity web application combining a real student study planner, assignment tracker, performance analyzer, personalized recommendations, and report exporter (CSV/PDF/Matplotlib).
 
 ---
 
@@ -15,9 +15,7 @@ A full-stack Python Flask academic productivity web application combining a real
 5. **Study Hours Tracker:** Track daily, weekly, and monthly study hours, adherence rate, and planned vs actual trends.
 6. **Recommendations Engine:** Deterministic rule-based academic recommendations in Python.
 7. **Reports (CSV & PDF):** Generate Academic, Weekly, Monthly, and Comparison reports using Pandas, Python `csv`, `FPDF2`, and `Matplotlib`.
-8. **APP Syllabus Concepts (Code Lab):** Inspect real Python source code, line explanations, inputs, and execute all **12 APP Syllabus Units** live from the backend.
-9. **Faculty Presentation Mode:** 11-section presentation view with architecture diagram, 12-unit syllabus mapping table, database status, and a live `pytest` runner.
-10. **Demo Data Controls:** One-click **Load Demo Data** (Rahul Sharma, 5 subjects) and **Reset Demo Data**.
+8. **Demo Data Controls:** One-click **Load Demo Data** (Rahul Sharma, 5 subjects) and **Reset Demo Data**.
 
 ---
 
@@ -91,10 +89,9 @@ python main.py --student_id 101 --name "Rahul Sharma" --marks 44 88 76 58 64 --s
 SQLite is the primary working database so the app runs out-of-the-box without MongoDB.
 To enable live MongoDB NoSQL logging (`StudyActivityLogs`, `PerformanceHistory`, `Notifications`):
 1. Start local MongoDB (`mongod` on `mongodb://localhost:27017`) or use a MongoDB Atlas URI.
-2. Either set the environment variable before launching Flask:
+2. Set the environment variable before launching Flask:
    - Windows PowerShell: `$env:MONGODB_URI="mongodb://localhost:27017"`
    - Linux/macOS: `export MONGODB_URI="mongodb://localhost:27017"`
-3. Or paste the URI directly inside **APP Syllabus Concepts -> Unit 12** and click **Run Demo**.
 
 ### 6. Run Automated Tests (Pytest)
 ```bash

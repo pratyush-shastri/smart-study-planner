@@ -5,8 +5,6 @@ Matplotlib, FPDF2, Multithreading, Concurrency, and all 12 APP Syllabus Units.
 """
 import io
 import os
-import subprocess
-import sys
 from datetime import datetime
 
 from flask import (
@@ -19,7 +17,7 @@ from flask import (
     session,
 )
 
-from config import BASE_DIR, Config
+from config import Config
 from database.mongodb_db import MongoDBService
 from database.sqlite_db import SQLiteDatabase
 from models.assignment import Assignment
@@ -33,7 +31,6 @@ from modules.performance_analyzer import PerformanceAnalyzer
 from modules.recommendations import RecommendationEngine
 from modules.reports_generator import ReportsGenerator
 from modules.study_planner import StudyPlanner
-from syllabus_demos import execute_unit_demo, get_unit_metadata_list
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -157,14 +154,6 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.route("/reports")
     def reports_page():
         return render_template("reports.html", active_page="reports")
-
-    @app.route("/concepts")
-    def concepts_page():
-        return render_template("concepts.html", active_page="concepts")
-
-    @app.route("/presentation")
-    def presentation_page():
-        return render_template("presentation.html", active_page="presentation")
 
     # -------------------- STUDENT & DEMO API --------------------
 
@@ -593,26 +582,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         )
         return send_file(chart_path, mimetype="image/png")
 
-    # -------------------- APP SYLLABUS CODE LAB & PRESENTATION API --------------------
-
-    @app.route("/api/concepts/units", methods=["GET"])
-    def api_concepts_units():
-        units = get_unit_metadata_list()
-        # Ensure Unit 12 reflects live mongo_service status
-        units[-1] = execute_unit_demo(12, mongo_service=mongo_service)
-        return jsonify({"units": units})
-
-    @app.route("/api/concepts/run/<int:unit_number>", methods=["POST"])
-    def api_concepts_run(unit_number: int):
-        custom_input = request.get_json(silent=True) or {}
-        try:
-            result = execute_unit_demo(
-                unit_number, custom_input=custom_input, mongo_service=mongo_service
-            )
-            return jsonify(result)
-        except Exception as exc:
-            return jsonify({"error": str(exc)}), 400
-
     @app.route("/api/mongodb/config", methods=["GET", "POST"])
     def api_mongodb_config():
         if request.method == "POST":
@@ -621,25 +590,6 @@ def create_app(test_config: dict | None = None) -> Flask:
             db_name = data.get("database_name", "smart_study_planner")
             mongo_service.set_uri(uri, db_name)
         return jsonify(mongo_service.get_status())
-
-    @app.route("/api/tests/run", methods=["POST"])
-    def api_run_tests():
-        """Execute actual pytest test suite and return live results for Faculty Presentation."""
-        tests_dir = os.path.join(BASE_DIR, "tests")
-        proc = subprocess.run(
-            [sys.executable, "-m", "pytest", tests_dir, "-v", "--tb=short"],
-            cwd=BASE_DIR,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        return jsonify(
-            {
-                "returncode": proc.returncode,
-                "passed": proc.returncode == 0,
-                "output": (proc.stdout + "\n" + proc.stderr).strip(),
-            }
-        )
 
     return app
 
