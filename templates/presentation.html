@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Faculty Presentation Mode{% endblock %}
+{% block header_title %}Faculty Presentation Mode &ndash; APP AAT Evaluation{% endblock %}
+
+{% block content %}
+<div class="hero-banner">
+  <div>
+    <h2>Smart Student Study Planner and Performance Analyzer</h2>
+    <p>3rd Semester Engineering &bull; Advanced Python Programming (APP) Open-Ended Project (AAT)</p>
+  </div>
+  <div class="flex-gap">
+    <button class="btn btn-secondary" style="background:#fff; color:#1e1b4b;" onclick="runLiveTests()">Run Pytest Suite Live</button>
+    <a href="/concepts" class="btn btn-secondary" style="background:rgba(255,255,255,0.2); color:#fff; border-color:rgba(255,255,255,0.35);">Open Code Lab</a>
+  </div>
+</div>
+
+<!-- 1, 2, 3: Intro, Problem Statement, Objectives -->
+<div class="grid-3 mb-2">
+  <div class="card">
+    <div class="badge badge-primary mb-1">1. Project Introduction</div>
+    <p style="font-size:0.88rem; color:var(--text-secondary);">
+      A full-stack Python Flask academic productivity web application designed to help engineering students organize daily/weekly study timetables, manage assignment deadlines, analyze subject marks mathematically, and demonstrate all 12 units of the APP syllabus.
+    </p>
+  </div>
+  <div class="card">
+    <div class="badge badge-danger mb-1">2. Problem Statement</div>
+    <p style="font-size:0.88rem; color:var(--text-secondary);">
+      Students struggle with fragmented tools for timetables, deadlines, and exam marks, often failing to identify weak subjects early or allocate sufficient study time before exams.
+    </p>
+  </div>
+  <div class="card">
+    <div class="badge badge-success mb-1">3. Project Objectives</div>
+    <ul style="font-size:0.85rem; color:var(--text-secondary); margin-left:1.1rem;">
+      <li>Personalized daily &amp; weekly study scheduling.</li>
+      <li>Assignment deadline tracking &amp; overdue alerts.</li>
+      <li>Automated weak-subject detection &amp; study recommendations.</li>
+      <li>Interactive charts, CSV/PDF reports &amp; 12-unit APP Code Lab.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 4 & 5: Architecture & Tech Stack -->
+<div class="grid-2 mb-2">
+  <div class="card">
+    <div class="badge badge-purple mb-1">4. System Architecture</div>
+    <pre class="output-terminal" style="color:#e2e8f0; background:#0f172a;">
+HTML5 / CSS3 / JS + Chart.js (Frontend UI)
+               │  REST JSON API
+               ▼
+       Flask Web Server (app.py)
+       ├── Models (Student, Subject, Assignment, StudySession)
+       ├── Core Modules (Analyzer, Planner, NumPy, CSV, Threads)
+       ├── APP Code Lab (syllabus_demos/unit_01..unit_12)
+       └── Persistence Layer
+             ├── SQLite (Primary Relational DB - schema.sql)
+             └── MongoDB via PyMongo (Optional NoSQL Logs)</pre>
+  </div>
+
+  <div class="card">
+    <div class="badge badge-primary mb-1">5. Technologies Used &amp; 6. Live Modules</div>
+    <div class="flex-gap mb-1">
+      <span class="badge badge-primary">Python 3 + Flask</span>
+      <span class="badge badge-purple">SQLite (Unit 11)</span>
+      <span class="badge badge-purple">PyMongo (Unit 12)</span>
+      <span class="badge badge-success">NumPy &amp; Pandas</span>
+      <span class="badge badge-primary">Chart.js &amp; Matplotlib</span>
+      <span class="badge badge-warning">threading &amp; queue</span>
+      <span class="badge badge-success">FPDF2 &amp; Pytest</span>
+    </div>
+    <p style="font-size:0.86rem; color:var(--text-secondary); margin-bottom:0.75rem;">
+      Jump directly to live working modules during demonstration:
+    </p>
+    <div class="flex-gap">
+      <a href="/" class="btn btn-secondary btn-sm">Dashboard</a>
+      <a href="/planner" class="btn btn-secondary btn-sm">Study Planner</a>
+      <a href="/assignments" class="btn btn-secondary btn-sm">Assignments</a>
+      <a href="/performance" class="btn btn-secondary btn-sm">Performance</a>
+      <a href="/reports" class="btn btn-secondary btn-sm">Reports (CSV/PDF)</a>
+      <a href="/concepts" class="btn btn-primary btn-sm">Code Lab (Units 1-12)</a>
+    </div>
+  </div>
+</div>
+
+<!-- 7 & 8: Complete 12-Unit Syllabus Mapping Table -->
+<div class="card mb-2">
+  <div class="card-header">
+    <div>
+      <div class="card-title">7 &amp; 8. Complete APP Syllabus Mapping Table (All 12 Units)</div>
+      <div class="card-subtitle">Exact mapping from syllabus concepts to source files, project features, and live outputs</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Unit</th>
+          <th>Syllabus Concept</th>
+          <th>Python File</th>
+          <th>Project Application</th>
+          <th>Demonstration Output</th>
+        </tr>
+      </thead>
+      <tbody id="mappingTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 9 & 10: Database Status & Live Pytest Runner -->
+<div class="grid-2 mb-2">
+  <div class="card">
+    <div class="badge badge-primary mb-1">9. Database Connectivity Demonstration</div>
+    <p style="font-size:0.88rem; margin-bottom:0.5rem;">
+      <strong>SQLite (Primary DB):</strong> Connected &amp; Active with 6 relational tables (<code>Students</code>, <code>Subjects</code>, <code>Marks</code>, <code>Assignments</code>, <code>StudySessions</code>, <code>ActivityLogs</code>).
+    </p>
+    <p style="font-size:0.88rem; margin-bottom:0.75rem;">
+      <strong>MongoDB (NoSQL via PyMongo):</strong>
+      <span class="badge {% if mongo_status.connected %}badge-success{% else %}badge-warning{% endif %}">
+        {% if mongo_status.connected %}Connected{% else %}Not Connected{% endif %}
+      </span>
+      <br /><small style="color:var(--text-muted);">{{ mongo_status.message }}</small>
+    </p>
+    <a href="/concepts" class="btn btn-secondary btn-sm">Test Unit 11 &amp; Unit 12 in Code Lab</a>
+  </div>
+
+  <div class="card">
+    <div class="flex-between mb-1">
+      <div class="badge badge-success">10. Automated Testing Results (Pytest)</div>
+      <button class="btn btn-primary btn-sm" onclick="runLiveTests()">Run Pytest Now</button>
+    </div>
+    <pre class="output-terminal" id="pytestOutputBox">Click "Run Pytest Now" to execute tests/test_*.py live on the backend.</pre>
+  </div>
+</div>
+
+<!-- 11. Conclusion -->
+<div class="card">
+  <div class="badge badge-purple mb-1">11. Conclusion</div>
+  <p style="font-size:0.9rem; color:var(--text-secondary);">
+    The Smart Student Study Planner and Performance Analyzer unifies practical academic planning with all 12 units of Advanced Python Programming &mdash; from tuples/sets, exception handling, iterators/generators, and vectorized NumPy matrices to OOP inheritance, ABC polymorphism, multithreading, producer-consumer concurrency, SQLite CRUD, and PyMongo NoSQL integration.
+  </p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SYLLABUS_MAP = [
+  [1, "Tuple, Dictionary, Set & Functions", "syllabus_demos/unit_01.py", "Subject records, marks map, completed vs pending assignment set ops", "Credits=18, Pending set difference"],
+  [2, "CLI Arguments (argparse) & Exception Handling", "main.py & modules/exceptions.py", "CLI student validation & custom errors (try/except/else/finally)", "Valid CLI summary & caught InvalidMarksError"],
+  [3, "Iterators & Generators", "modules/iterators_generators.py", "StudySessionIterator, weak subject & daily slot generators", "Lazy daily slots & subjects <60%"],
+  [4, "Advanced NumPy Vectorized Matrix Ops", "modules/numpy_analysis.py", "2D class mark matrix, grace marks, >60 boolean filter, normalization", "Grace-adjusted & min-max normalized matrix"],
+  [5, "NumPy 2D Arrays Using CSV Files", "modules/csv_analysis.py", "Load sample_marks.csv into 2D NumPy matrix, row/col sums, transpose", "5x5 matrix sum, mean, max, min, transpose"],
+  [6, "Classes & Constructors", "models/*.py & performance_analyzer.py", "Student, Subject, Assignment, StudySession, PerformanceAnalyzer", "Validated objects & computed metrics"],
+  [7, "Inheritance", "models/student.py", "Person -> Student, BaseRecord -> AcademicRecord", "Inherited identity & super() chaining"],
+  [8, "Polymorphism & Data Abstraction", "modules/performance_analyzer.py", "AcademicAnalyzer ABC with Internal/Assignment/Exam subclasses", "Polymorphic .analyze() breakdown"],
+  [9, "Threads & Multithreading", "modules/threading_demo.py", "3 threads: DeadlineMonitor, PerformanceStats, ReminderGenerator", "Synchronized thread execution logs"],
+  [10, "Threads & Concurrency", "modules/concurrency_demo.py", "Producer-Consumer with bounded capacity & threading.Condition", "All study tasks processed safely"],
+  [11, "SQL Database Connectivity (SQLite)", "database/sqlite_db.py", "Parameterized CRUD for Students, Subjects, Marks, Assignments, Sessions", "CREATE -> READ -> UPDATE -> DELETE"],
+  [12, "NoSQL Database Connectivity (MongoDB)", "database/mongodb_db.py", "PyMongo CRUD on StudyActivityLogs, PerformanceHistory, Notifications", "Live ping & CRUD or honest setup status"],
+];
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("mappingTbody").innerHTML = SYLLABUS_MAP.map(row => `
+    <tr>
+      <td><span class="badge badge-purple">Unit ${row[0]}</span></td>
+      <td><strong>${escapeHtml(row[1])}</strong></td>
+      <td><code>${escapeHtml(row[2])}</code></td>
+      <td>${escapeHtml(row[3])}</td>
+      <td>${escapeHtml(row[4])}</td>
+    </tr>
+  `).join("");
+});
+
+async function runLiveTests() {
+  const box = document.getElementById("pytestOutputBox");
+  box.textContent = "Running pytest suite...";
+  try {
+    const res = await apiRequest("/api/tests/run", { method: "POST" });
+    box.textContent = res.output;
+    box.style.color = res.passed ? "#34d399" : "#f87171";
+    showToast(res.passed ? "All pytest cases passed!" : "Some tests failed.", res.passed ? "success" : "error");
+  } catch (err) {
+    box.textContent = err.message;
+    showToast(err.message, "error");
+  }
+}
+</script>
+{% endblock %}

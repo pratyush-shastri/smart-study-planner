@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+{% block title %}Assignment Manager{% endblock %}
+{% block header_title %}Assignment &amp; Deadline Manager{% endblock %}
+
+{% block content %}
+<div id="assignWarningBanner" class="alert-banner alert-warning" style="display:none;"></div>
+
+<div class="card mb-2">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Add New Assignment</div>
+      <div class="card-subtitle">Track submission deadlines, priority levels, and completion status</div>
+    </div>
+  </div>
+  <form onsubmit="addAssignment(event)">
+    <div class="form-grid mb-1">
+      <div class="form-group">
+        <label>Subject *</label>
+        <select id="assignSubject" required></select>
+      </div>
+      <div class="form-group">
+        <label>Assignment Title *</label>
+        <input type="text" id="assignTitle" required placeholder="e.g., Matrix Algebra Lab" />
+      </div>
+      <div class="form-group">
+        <label>Submission Deadline *</label>
+        <input type="date" id="assignDueDate" required />
+      </div>
+      <div class="form-group">
+        <label>Priority</label>
+        <select id="assignPriority">
+          <option value="High">High</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="Low">Low</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group mb-1">
+      <label>Description</label>
+      <input type="text" id="assignDesc" placeholder="Brief requirements or syllabus unit details" />
+    </div>
+    <button type="submit" class="btn btn-primary">Add Assignment</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Assignments List</div>
+      <div class="card-subtitle" id="assignSetStats">Loading counts...</div>
+    </div>
+    <div class="flex-gap">
+      <button class="btn btn-secondary btn-sm" onclick="setFilter('all')">All</button>
+      <button class="btn btn-secondary btn-sm" onclick="setFilter('upcoming')">Upcoming</button>
+      <button class="btn btn-danger btn-sm" onclick="setFilter('overdue')">Overdue</button>
+      <button class="btn btn-success btn-sm" onclick="setFilter('completed')">Completed</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Title &amp; Description</th>
+          <th>Subject</th>
+          <th>Deadline</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="assignmentsTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit Assignment Modal -->
+<div class="modal-backdrop" id="editAssignModal">
+  <div class="modal-box">
+    <div class="flex-between mb-1">
+      <h3>Edit Assignment</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('editAssignModal')">Close</button>
+    </div>
+    <form onsubmit="saveEditedAssignment(event)">
+      <input type="hidden" id="editAssignId" />
+      <div class="form-group mb-1">
+        <label>Title</label>
+        <input type="text" id="editAssignTitle" required />
+      </div>
+      <div class="form-grid mb-1">
+        <div class="form-group">
+          <label>Deadline</label>
+          <input type="date" id="editAssignDue" required />
+        </div>
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="editAssignPriority">
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group mb-2">
+        <label>Description</label>
+        <input type="text" id="editAssignDesc" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Update Assignment</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let assignCache = null;
+let currentFilter = "all";
+
+async function loadAssignments() {
+  try {
+    const data = await apiRequest("/api/assignments");
+    assignCache = data;
+    const sel = document.getElementById("assignSubject");
+    sel.innerHTML = (data.subjects || []).map(s => `<option value="${s.subject_id}">${escapeHtml(s.subject_name)}</option>`).join("");
+
+    document.getElementById("assignSetStats").textContent =
+      `Total: ${data.all.length} | Completed: ${data.completed_count} | Pending: ${data.pending_count} | Overdue: ${data.overdue_count}`;
+
+    const warn = document.getElementById("assignWarningBanner");
+    if (data.approaching_warnings.length || data.overdue_count > 0) {
+      warn.innerHTML = `<div><strong>Deadline Warning:</strong> ${data.overdue_count} overdue assignment(s). ${data.approaching_warnings.map(escapeHtml).join(" &bull; ")}</div>`;
+      warn.style.display = "flex";
+    } else {
+      warn.style.display = "none";
+    }
+    renderAssignmentsTable();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  renderAssignmentsTable();
+}
+
+function renderAssignmentsTable() {
+  if (!assignCache) return;
+  let rows = assignCache.all || [];
+  if (currentFilter === "upcoming") rows = assignCache.upcoming || [];
+  else if (currentFilter === "overdue") rows = assignCache.overdue || [];
+  else if (currentFilter === "completed") rows = rows.filter(a => a.status === "Completed");
+
+  const tbody = document.getElementById("assignmentsTbody");
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="6">No assignments match this filter.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows
+    .map(a => `
+      <tr>
+        <td>
+          <strong>${escapeHtml(a.title)}</strong>
+          <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(a.description || "")}</div>
+        </td>
+        <td>${escapeHtml(a.subject_name)}</td>
+        <td>
+          ${a.due_date}
+          <div style="font-size:0.75rem; color:${a.is_overdue ? "var(--danger)" : a.is_approaching ? "var(--warning)" : "var(--text-muted)"};">
+            ${a.status === "Completed" ? "Submitted" : a.is_overdue ? `${Math.abs(a.days_remaining)}d overdue` : `${a.days_remaining}d left`}
+          </div>
+        </td>
+        <td><span class="badge ${a.priority === "High" ? "badge-danger" : a.priority === "Medium" ? "badge-warning" : "badge-primary"}">${a.priority}</span></td>
+        <td><span class="badge ${a.status === "Completed" ? "badge-success" : "badge-purple"}">${a.status}</span></td>
+        <td>
+          <div class="flex-gap">
+            <button class="btn btn-success btn-sm" onclick="toggleAssignStatus(${a.assignment_id}, '${a.status === "Completed" ? "Pending" : "Completed"}')">
+              ${a.status === "Completed" ? "Reopen" : "Complete"}
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick='openEditAssign(${JSON.stringify(a)})'>Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteAssignment(${a.assignment_id})">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `)
+    .join("");
+}
+
+async function addAssignment(e) {
+  e.preventDefault();
+  try {
+    await apiRequest("/api/assignments", {
+      method: "POST",
+      body: JSON.stringify({
+        subject_id: Number(document.getElementById("assignSubject").value),
+        title: document.getElementById("assignTitle").value,
+        due_date: document.getElementById("assignDueDate").value,
+        priority: document.getElementById("assignPriority").value,
+        description: document.getElementById("assignDesc").value,
+      }),
+    });
+    document.getElementById("assignTitle").value = "";
+    document.getElementById("assignDesc").value = "";
+    showToast("Assignment added!", "success");
+    loadAssignments();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function toggleAssignStatus(id, nextStatus) {
+  try {
+    await apiRequest(`/api/assignments/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    showToast(`Marked as ${nextStatus}.`, "success");
+    loadAssignments();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openEditAssign(a) {
+  document.getElementById("editAssignId").value = a.assignment_id;
+  document.getElementById("editAssignTitle").value = a.title;
+  document.getElementById("editAssignDue").value = a.due_date;
+  document.getElementById("editAssignPriority").value = a.priority;
+  document.getElementById("editAssignDesc").value = a.description || "";
+  openModal("editAssignModal");
+}
+
+async function saveEditedAssignment(e) {
+  e.preventDefault();
+  const id = document.getElementById("editAssignId").value;
+  try {
+    await apiRequest(`/api/assignments/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        title: document.getElementById("editAssignTitle").value,
+        due_date: document.getElementById("editAssignDue").value,
+        priority: document.getElementById("editAssignPriority").value,
+        description: document.getElementById("editAssignDesc").value,
+      }),
+    });
+    closeModal("editAssignModal");
+    showToast("Assignment updated!", "success");
+    loadAssignments();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteAssignment(id) {
+  try {
+    await apiRequest(`/api/assignments/${id}`, { method: "DELETE" });
+    showToast("Assignment deleted.", "success");
+    loadAssignments();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const d = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  document.getElementById("assignDueDate").value = d;
+  loadAssignments();
+});
+</script>
+{% endblock %}

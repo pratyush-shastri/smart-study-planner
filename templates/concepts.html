@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}APP Syllabus Concepts - Code Lab{% endblock %}
+{% block header_title %}Code Lab &ndash; Advanced Python Programming (Units 1&ndash;12){% endblock %}
+
+{% block content %}
+<div class="hero-banner" style="padding:1.15rem 1.5rem;">
+  <div>
+    <h2>Code Lab &ndash; APP Syllabus Concepts Demonstration</h2>
+    <p>Every unit displays real Python source code from this project, line explanations, inputs, and live backend execution output.</p>
+  </div>
+  <a href="/presentation" class="btn btn-secondary" style="background:#fff; color:#1e1b4b;">Faculty Presentation Mode</a>
+</div>
+
+<div class="codelab-layout">
+  <!-- Unit Selector Sidebar -->
+  <div class="card" style="height:fit-content;">
+    <div class="card-title mb-1">Syllabus Units (1&ndash;12)</div>
+    <div class="unit-pill-list" id="unitPillList">Loading units...</div>
+  </div>
+
+  <!-- Unit Detail & Live Runner -->
+  <div id="unitDetailPane">
+    <div class="card">Select a syllabus unit from the left to inspect source code and run the Python demonstration.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allUnits = [];
+let selectedUnitNum = 1;
+
+async function loadCodeLab() {
+  try {
+    const data = await apiRequest("/api/concepts/units");
+    allUnits = data.units || [];
+    renderUnitPills();
+    selectUnit(1);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderUnitPills() {
+  const list = document.getElementById("unitPillList");
+  list.innerHTML = allUnits
+    .map(u => `
+      <button class="unit-pill ${u.unit_number === selectedUnitNum ? "active" : ""}" onclick="selectUnit(${u.unit_number})">
+        <div style="font-size:0.72rem; opacity:0.82;">UNIT ${u.unit_number}</div>
+        <div style="font-weight:700;">${escapeHtml(u.title)}</div>
+      </button>
+    `)
+    .join("");
+}
+
+function selectUnit(num) {
+  selectedUnitNum = num;
+  renderUnitPills();
+  const unit = allUnits.find(u => u.unit_number === num);
+  if (!unit) return;
+  renderUnitDetail(unit);
+}
+
+function buildCustomInputFields(u) {
+  if (u.unit_number === 2) {
+    return `
+      <div class="form-grid mb-1">
+        <div class="form-group"><label>CLI --student_id</label><input id="inpStudentId" type="number" value="101" /></div>
+        <div class="form-group"><label>CLI --name</label><input id="inpName" type="text" value="Rahul Sharma" /></div>
+      </div>`;
+  }
+  if (u.unit_number === 3) {
+    return `
+      <div class="form-group mb-1" style="max-width:240px;">
+        <label>Weak Subject Threshold (%)</label>
+        <input id="inpThreshold" type="number" value="60" min="10" max="95" />
+      </div>`;
+  }
+  if (u.unit_number === 4) {
+    return `
+      <div class="form-group mb-1" style="max-width:240px;">
+        <label>Grace Marks to Broadcast</label>
+        <input id="inpGrace" type="number" value="5" min="0" max="20" />
+      </div>`;
+  }
+  if (u.unit_number === 10) {
+    return `
+      <div class="form-grid mb-1" style="max-width:420px;">
+        <div class="form-group"><label>Queue Buffer Capacity</label><input id="inpCapacity" type="number" value="3" min="1" max="6" /></div>
+        <div class="form-group"><label>Consumer Threads</label><input id="inpConsumers" type="number" value="2" min="1" max="4" /></div>
+      </div>`;
+  }
+  if (u.unit_number === 12) {
+    return `
+      <div class="form-group mb-1">
+        <label>MongoDB Connection URI (optional — leave empty if local MongoDB is not running)</label>
+        <input id="inpMongoUri" type="text" placeholder="e.g., mongodb://localhost:27017" />
+      </div>`;
+  }
+  return "";
+}
+
+function collectCustomInput(unitNum) {
+  if (unitNum === 2) {
+    return {
+      student_id: document.getElementById("inpStudentId")?.value || "101",
+      name: document.getElementById("inpName")?.value || "Rahul Sharma",
+    };
+  }
+  if (unitNum === 3) {
+    return { threshold: Number(document.getElementById("inpThreshold")?.value || 60) };
+  }
+  if (unitNum === 4) {
+    return { grace_marks: Number(document.getElementById("inpGrace")?.value || 5) };
+  }
+  if (unitNum === 10) {
+    return {
+      buffer_capacity: Number(document.getElementById("inpCapacity")?.value || 3),
+      num_consumers: Number(document.getElementById("inpConsumers")?.value || 2),
+    };
+  }
+  if (unitNum === 12) {
+    const uri = document.getElementById("inpMongoUri")?.value || "";
+    return uri ? { mongodb_uri: uri } : {};
+  }
+  return {};
+}
+
+function renderUnitDetail(u) {
+  const pane = document.getElementById("unitDetailPane");
+  const statusBadge = u.success
+    ? `<span class="badge badge-success">Executed Successfully</span>`
+    : `<span class="badge badge-warning">${u.unit_number === 12 ? "MongoDB Not Connected (SQLite Active)" : "Needs Attention"}</span>`;
+
+  pane.innerHTML = `
+    <div class="card mb-2">
+      <div class="flex-between mb-1">
+        <div>
+          <span class="badge badge-purple">UNIT ${u.unit_number}</span>
+          <h2 style="font-size:1.25rem; margin-top:0.35rem;">${escapeHtml(u.title)}</h2>
+        </div>
+        <div class="flex-gap">
+          ${statusBadge}
+          <button class="btn btn-primary" onclick="runUnitDemo(${u.unit_number})">Run Demo</button>
+        </div>
+      </div>
+
+      <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:0.75rem;">${escapeHtml(u.explanation)}</p>
+
+      <div class="flex-gap mb-1">
+        <strong style="font-size:0.82rem;">Concepts Demonstrated:</strong>
+        ${(u.concepts || []).map(c => `<span class="badge badge-primary">${escapeHtml(c)}</span>`).join("")}
+      </div>
+
+      <div style="font-size:0.82rem; color:var(--text-muted);">
+        <strong>Used in Project:</strong> <code>${escapeHtml(u.used_in)}</code> &bull;
+        <strong>Source File:</strong> <code>${escapeHtml(u.source_file)}</code>
+      </div>
+    </div>
+
+    <div class="card mb-2">
+      <div class="card-header">
+        <div class="card-title">Actual Python Source Code</div>
+        <span class="badge badge-primary">${escapeHtml(u.source_file)}</span>
+      </div>
+      <div class="code-block-wrap mb-1">
+        <div class="code-block-header">
+          <span>${escapeHtml(u.source_file)}</span>
+          <span>Python 3</span>
+        </div>
+        <pre><code class="language-python" id="unitSourceCode">${escapeHtml(u.source_code || "")}</code></pre>
+      </div>
+      <div style="font-size:0.84rem;">
+        <strong>Important Line Explanations:</strong>
+        <ul style="margin:0.4rem 0 0 1.2rem; color:var(--text-secondary);">
+          ${(u.line_explanations || []).map(le => `<li><code>${escapeHtml(le.lines)}</code> &mdash; ${escapeHtml(le.meaning)}</li>`).join("")}
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Interactive Execution &amp; Real Backend Output</div>
+          <div class="card-subtitle">Expected: ${escapeHtml(u.expected_output)}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="runUnitDemo(${u.unit_number})">Run Demo Now</button>
+      </div>
+
+      ${buildCustomInputFields(u)}
+
+      <div class="grid-2 mb-1">
+        <div>
+          <strong style="font-size:0.82rem;">Sample Input:</strong>
+          <pre class="output-terminal" style="color:#93c5fd; margin-top:0.35rem;">${escapeHtml(JSON.stringify(u.sample_input, null, 2))}</pre>
+        </div>
+        <div>
+          <strong style="font-size:0.82rem;">Live Program Output (from Python backend):</strong>
+          <pre class="output-terminal" id="unitOutputBox" style="margin-top:0.35rem;">${escapeHtml(JSON.stringify(u.actual_output, null, 2))}</pre>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (window.hljs) {
+    document.querySelectorAll("pre code").forEach(el => hljs.highlightElement(el));
+  }
+}
+
+async function runUnitDemo(unitNum) {
+  try {
+    const payload = collectCustomInput(unitNum);
+    if (unitNum === 12 && payload.mongodb_uri) {
+      await apiRequest("/api/mongodb/config", {
+        method: "POST",
+        body: JSON.stringify({ mongodb_uri: payload.mongodb_uri }),
+      });
+    }
+    const res = await apiRequest(`/api/concepts/run/${unitNum}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const idx = allUnits.findIndex(u => u.unit_number === unitNum);
+    if (idx !== -1) allUnits[idx] = res;
+    renderUnitDetail(res);
+    showToast(
+      res.success
+        ? `Unit ${unitNum} executed successfully!`
+        : `Unit ${unitNum} completed (see output status).`,
+      res.success ? "success" : "info"
+    );
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadCodeLab);
+</script>
+{% endblock %}

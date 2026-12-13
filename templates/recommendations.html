@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Recommendations{% endblock %}
+{% block header_title %}Rule-Based Personalized Study Recommendations{% endblock %}
+
+{% block content %}
+<div class="alert-banner alert-info">
+  <div>
+    <strong>Transparent Rule-Based Engine:</strong> Every recommendation below is derived deterministically in Python (<code>modules/recommendations.py</code>) from your recorded examination marks, assignment deadlines, and study session adherence.
+  </div>
+</div>
+
+<div id="recsGrid" class="grid-2 mb-2"></div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Recommended Weekly Hours per Subject</div>
+      <div class="card-subtitle">Calculated proportionally from subject score deficits</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Score (%)</th>
+          <th>Priority</th>
+          <th>Current Target</th>
+          <th>Suggested Hours</th>
+          <th>Rule Basis</th>
+        </tr>
+      </thead>
+      <tbody id="recsAllocTbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadRecommendations() {
+  try {
+    const data = await apiRequest("/api/recommendations");
+    const grid = document.getElementById("recsGrid");
+    const recs = data.recommendations || [];
+
+    grid.innerHTML = recs
+      .map(r => {
+        const badgeClass =
+          r.severity === "high" ? "badge-danger" :
+          r.severity === "medium" ? "badge-warning" :
+          r.severity === "positive" ? "badge-success" : "badge-primary";
+        return `
+          <div class="card">
+            <div class="flex-between mb-1">
+              <span class="badge ${badgeClass}">${escapeHtml(r.category)}</span>
+              <code style="font-size:0.74rem; color:var(--text-muted);">Rule: ${escapeHtml(r.rule)}</code>
+            </div>
+            <h3 style="font-size:1rem; margin-bottom:0.35rem;">${escapeHtml(r.title)}</h3>
+            <p style="font-size:0.86rem; color:var(--text-secondary);">${escapeHtml(r.detail)}</p>
+          </div>
+        `;
+      })
+      .join("");
+
+    const tbody = document.getElementById("recsAllocTbody");
+    const alloc = data.weak_suggestions || [];
+    tbody.innerHTML = alloc.length
+      ? alloc.map(s => `
+          <tr>
+            <td><strong>${escapeHtml(s.subject_name)}</strong></td>
+            <td>${s.current_percentage}%</td>
+            <td><span class="badge ${s.priority === "High" ? "badge-danger" : s.priority === "Medium" ? "badge-warning" : "badge-success"}">${s.priority}</span></td>
+            <td>${s.current_target_hours}h/wk</td>
+            <td><strong>${s.suggested_weekly_hours}h/wk</strong></td>
+            <td>${escapeHtml(s.reason)}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="6">No subjects available.</td></tr>`;
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadRecommendations);
+</script>
+{% endblock %}

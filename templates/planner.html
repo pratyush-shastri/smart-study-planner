@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+{% block title %}Smart Study Planner{% endblock %}
+{% block header_title %}Smart Study Planner &amp; Weekly Timetable{% endblock %}
+
+{% block content %}
+<div class="grid-2 mb-2">
+  <!-- Add Subject -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Add Subject</div>
+        <div class="card-subtitle">Manage enrolled subjects and weekly target hours</div>
+      </div>
+    </div>
+    <form onsubmit="addSubject(event)">
+      <div class="form-grid mb-1">
+        <div class="form-group">
+          <label>Subject Name *</label>
+          <input type="text" id="subjName" required placeholder="e.g., Data Structures" />
+        </div>
+        <div class="form-group">
+          <label>Subject Code *</label>
+          <input type="text" id="subjCode" required placeholder="e.g., CS304" />
+        </div>
+        <div class="form-group">
+          <label>Credits</label>
+          <input type="number" id="subjCredits" min="1" max="6" value="4" />
+        </div>
+        <div class="form-group">
+          <label>Weekly Target (hrs)</label>
+          <input type="number" step="0.5" min="0.5" id="subjTarget" value="5" />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Add Subject</button>
+    </form>
+    <div id="subjectsChips" class="flex-gap mt-2"></div>
+  </div>
+
+  <!-- Add Study Session -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Schedule Study Session</div>
+        <div class="card-subtitle">Create daily or weekly timetable slots</div>
+      </div>
+    </div>
+    <form onsubmit="addStudySession(event)">
+      <div class="form-grid mb-1">
+        <div class="form-group">
+          <label>Subject *</label>
+          <select id="sessSubject" required></select>
+        </div>
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="sessDate" required />
+        </div>
+        <div class="form-group">
+          <label>Start Time *</label>
+          <input type="time" id="sessTime" value="17:00" required />
+        </div>
+        <div class="form-group">
+          <label>Duration (hrs) *</label>
+          <input type="number" step="0.5" min="0.5" max="12" id="sessDuration" value="1.5" required />
+        </div>
+      </div>
+      <div class="form-group mb-1">
+        <label>Topic / Focus Goal</label>
+        <input type="text" id="sessTopic" placeholder="e.g., Solve 15 practice problems" />
+      </div>
+      <button type="submit" class="btn btn-primary">Add to Timetable</button>
+    </form>
+  </div>
+</div>
+
+<!-- Weak Subject Study Time Suggester -->
+<div class="card mb-2">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Rule-Based Weak Subject Study Time Allocator</div>
+      <div class="card-subtitle">Automatically allocates extra weekly hours to subjects with lower marks</div>
+    </div>
+    <div class="flex-gap">
+      <label style="font-size:0.82rem; font-weight:600;">Available Weekly Hours:</label>
+      <input type="number" id="availHoursInput" value="24" min="5" max="80" style="width:85px;" />
+      <button class="btn btn-primary btn-sm" onclick="refreshSuggestions()">Recalculate</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Current Score</th>
+          <th>Priority</th>
+          <th>Suggested Weekly Hours</th>
+          <th>Reason</th>
+          <th>Quick Action</th>
+        </tr>
+      </thead>
+      <tbody id="suggestionsTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Weekly Calendar Format -->
+<div class="card mb-2">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Weekly Timetable Calendar View</div>
+      <div class="card-subtitle" id="calendarRangeLabel">Monday – Sunday</div>
+    </div>
+  </div>
+  <div class="calendar-grid" id="calendarGrid"></div>
+</div>
+
+<!-- Edit Session Modal -->
+<div class="modal-backdrop" id="editSessionModal">
+  <div class="modal-box">
+    <div class="flex-between mb-1">
+      <h3>Edit Study Session</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('editSessionModal')">Close</button>
+    </div>
+    <form onsubmit="saveEditedSession(event)">
+      <input type="hidden" id="editSessId" />
+      <div class="form-grid mb-1">
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" id="editSessDate" required />
+        </div>
+        <div class="form-group">
+          <label>Start Time</label>
+          <input type="time" id="editSessTime" required />
+        </div>
+        <div class="form-group">
+          <label>Duration (hrs)</label>
+          <input type="number" step="0.5" min="0.5" max="12" id="editSessDuration" required />
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="editSessStatus">
+            <option value="Planned">Planned</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group mb-2">
+        <label>Topic</label>
+        <input type="text" id="editSessTopic" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let plannerData = null;
+
+async function loadPlanner() {
+  try {
+    const data = await apiRequest("/api/sessions");
+    plannerData = data;
+    renderSubjects(data.subjects || []);
+    renderSuggestions(data.weak_suggestions || []);
+    renderCalendar(data.weekly_calendar);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderSubjects(subjects) {
+  const sel = document.getElementById("sessSubject");
+  sel.innerHTML = subjects.length
+    ? subjects.map(s => `<option value="${s.subject_id}">${escapeHtml(s.subject_name)} (${s.subject_code})</option>`).join("")
+    : `<option value="">Add a subject first</option>`;
+
+  const chips = document.getElementById("subjectsChips");
+  chips.innerHTML = subjects
+    .map(s => `
+      <span class="badge badge-primary" style="gap:6px; padding:0.35rem 0.7rem;">
+        ${escapeHtml(s.subject_name)} (${s.subject_code})
+        <button onclick="deleteSubject(${s.subject_id})" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:800;">&times;</button>
+      </span>
+    `)
+    .join("");
+}
+
+function renderSuggestions(list) {
+  const tbody = document.getElementById("suggestionsTbody");
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="6">Add subjects and marks to see study hour recommendations.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list
+    .map(item => `
+      <tr>
+        <td><strong>${escapeHtml(item.subject_name)}</strong> <span style="color:var(--text-muted);">(${item.subject_code})</span></td>
+        <td>${item.current_percentage}%</td>
+        <td><span class="badge ${item.priority === "High" ? "badge-danger" : item.priority === "Medium" ? "badge-warning" : "badge-success"}">${item.priority}</span></td>
+        <td><strong>${item.suggested_weekly_hours} hrs/wk</strong></td>
+        <td>${escapeHtml(item.reason)}</td>
+        <td><button class="btn btn-secondary btn-sm" onclick="quickSchedule(${item.subject_id})">+ Schedule Today</button></td>
+      </tr>
+    `)
+    .join("");
+}
+
+function renderCalendar(cal) {
+  document.getElementById("calendarRangeLabel").textContent = `Week: ${cal.week_start} to ${cal.week_end}`;
+  const grid = document.getElementById("calendarGrid");
+  grid.innerHTML = cal.days
+    .map(day => `
+      <div class="calendar-day">
+        <div class="calendar-day-header">
+          <span>${day.short_day} <small style="color:var(--text-muted); font-weight:500;">${day.date.slice(5)}</small></span>
+          <span class="badge badge-purple">${day.total_hours}h</span>
+        </div>
+        ${day.sessions.length ? day.sessions.map(s => `
+          <div class="session-chip ${s.status === "Completed" ? "completed" : ""}">
+            <div style="font-weight:700;">${escapeHtml(s.subject_name)}</div>
+            <div style="color:var(--text-muted);">${s.start_time} &bull; ${s.duration_hours}h</div>
+            <div style="font-size:0.74rem; margin:2px 0;">${escapeHtml(s.topic || "")}</div>
+            <div class="flex-gap mt-1">
+              ${s.status !== "Completed" ? `<button class="btn btn-success btn-sm" onclick="toggleSessionStatus(${s.session_id}, 'Completed')">Done</button>` : `<span class="badge badge-success">Done</span>`}
+              <button class="btn btn-secondary btn-sm" onclick='openEditSession(${JSON.stringify(s)})'>Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteSession(${s.session_id})">&times;</button>
+            </div>
+          </div>
+        `).join("") : `<div style="font-size:0.76rem; color:var(--text-muted);">No slots</div>`}
+      </div>
+    `)
+    .join("");
+}
+
+async function addSubject(e) {
+  e.preventDefault();
+  try {
+    await apiRequest("/api/subjects", {
+      method: "POST",
+      body: JSON.stringify({
+        subject_name: document.getElementById("subjName").value,
+        subject_code: document.getElementById("subjCode").value,
+        credits: Number(document.getElementById("subjCredits").value),
+        weekly_target_hours: Number(document.getElementById("subjTarget").value),
+      }),
+    });
+    e.target.reset();
+    showToast("Subject added!", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteSubject(id) {
+  try {
+    await apiRequest(`/api/subjects/${id}`, { method: "DELETE" });
+    showToast("Subject deleted.", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function addStudySession(e) {
+  e.preventDefault();
+  try {
+    await apiRequest("/api/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        subject_id: Number(document.getElementById("sessSubject").value),
+        session_date: document.getElementById("sessDate").value,
+        start_time: document.getElementById("sessTime").value,
+        duration_hours: Number(document.getElementById("sessDuration").value),
+        topic: document.getElementById("sessTopic").value,
+      }),
+    });
+    document.getElementById("sessTopic").value = "";
+    showToast("Study session scheduled!", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function quickSchedule(subjectId) {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    await apiRequest("/api/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        subject_id: subjectId,
+        session_date: today,
+        start_time: "18:30",
+        duration_hours: 1.5,
+        topic: "Recommended weak-subject focus block",
+      }),
+    });
+    showToast("Added 1.5h focus session for today!", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function toggleSessionStatus(id, status) {
+  try {
+    await apiRequest(`/api/sessions/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+    showToast("Session marked completed!", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openEditSession(s) {
+  document.getElementById("editSessId").value = s.session_id;
+  document.getElementById("editSessDate").value = s.session_date;
+  document.getElementById("editSessTime").value = s.start_time;
+  document.getElementById("editSessDuration").value = s.duration_hours;
+  document.getElementById("editSessStatus").value = s.status;
+  document.getElementById("editSessTopic").value = s.topic || "";
+  openModal("editSessionModal");
+}
+
+async function saveEditedSession(e) {
+  e.preventDefault();
+  const id = document.getElementById("editSessId").value;
+  try {
+    await apiRequest(`/api/sessions/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        session_date: document.getElementById("editSessDate").value,
+        start_time: document.getElementById("editSessTime").value,
+        duration_hours: Number(document.getElementById("editSessDuration").value),
+        status: document.getElementById("editSessStatus").value,
+        topic: document.getElementById("editSessTopic").value,
+      }),
+    });
+    closeModal("editSessionModal");
+    showToast("Session updated!", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteSession(id) {
+  try {
+    await apiRequest(`/api/sessions/${id}`, { method: "DELETE" });
+    showToast("Session deleted.", "success");
+    loadPlanner();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function refreshSuggestions() {
+  const hours = Number(document.getElementById("availHoursInput").value) || 24;
+  try {
+    const res = await apiRequest(`/api/planner/suggest?hours=${hours}`);
+    renderSuggestions(res.suggestions);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("sessDate").value = new Date().toISOString().slice(0, 10);
+  loadPlanner();
+});
+</script>
+{% endblock %}

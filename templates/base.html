@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Smart Study Planner{% endblock %} | APP AAT Project</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">SP</div>
+        <div class="brand-text">
+          <h1>StudyPulse APP</h1>
+          <span>Planner &amp; Analyzer</span>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Student Modules</div>
+      <ul class="nav-list">
+        <li><a href="/" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">Dashboard</a></li>
+        <li><a href="/planner" class="nav-link {% if active_page == 'planner' %}active{% endif %}">Smart Study Planner</a></li>
+        <li><a href="/assignments" class="nav-link {% if active_page == 'assignments' %}active{% endif %}">Assignment Manager</a></li>
+        <li><a href="/performance" class="nav-link {% if active_page == 'performance' %}active{% endif %}">Performance Analyzer</a></li>
+        <li><a href="/tracker" class="nav-link {% if active_page == 'tracker' %}active{% endif %}">Study Hours Tracker</a></li>
+        <li><a href="/recommendations" class="nav-link {% if active_page == 'recommendations' %}active{% endif %}">Recommendations</a></li>
+        <li><a href="/reports" class="nav-link {% if active_page == 'reports' %}active{% endif %}">Reports (CSV / PDF)</a></li>
+      </ul>
+
+      <div class="nav-section-label">Academic Evaluation</div>
+      <ul class="nav-list">
+        <li>
+          <a href="/concepts" class="nav-link {% if active_page == 'concepts' %}active{% endif %}">
+            APP Syllabus Concepts
+            <span class="nav-badge">12 Units</span>
+          </a>
+        </li>
+        <li>
+          <a href="/presentation" class="nav-link {% if active_page == 'presentation' %}active{% endif %}">
+            Faculty Presentation
+            <span class="nav-badge">AAT</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div style="font-size: 0.75rem; color: #94a3b8;">
+          Primary DB: <strong style="color:#34d399;">SQLite Active</strong><br />
+          MongoDB: <strong style="color:{% if mongo_status.connected %}#34d399{% else %}#fbbf24{% endif %};">
+            {% if mongo_status.connected %}Connected{% else %}Not Connected{% endif %}
+          </strong>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="toggleTheme()" style="width:100%;">
+          <span id="themeLabel">Dark Mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" onclick="toggleSidebar()">Menu</button>
+          <div>
+            <div style="font-weight:700; font-size:0.98rem;">{% block header_title %}Dashboard{% endblock %}</div>
+            <div style="font-size:0.78rem; color:var(--text-muted);">Advanced Python Programming (3rd Sem AAT)</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <select id="studentSelector" onchange="switchStudent(this.value)" style="width:auto; min-width:190px;" aria-label="Active Student">
+            {% for s in all_students %}
+              <option value="{{ s.student_id }}" {% if active_student and active_student.student_id == s.student_id %}selected{% endif %}>
+                {{ s.name }} ({{ s.roll_number }}){% if s.is_demo %} [Demo]{% endif %}
+              </option>
+            {% else %}
+              <option value="">No Student Loaded</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="openModal('studentModal')">+ Register Student</button>
+          <button class="btn btn-primary btn-sm" onclick="loadDemoData()">Load Demo Data</button>
+          <button class="btn btn-danger btn-sm" onclick="resetDemoData()">Reset Demo</button>
+        </div>
+      </header>
+
+      <main class="page-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Register Student Modal -->
+  <div class="modal-backdrop" id="studentModal">
+    <div class="modal-box">
+      <div class="flex-between mb-1">
+        <h3>Register / Add Student Profile</h3>
+        <button class="btn btn-secondary btn-sm" onclick="closeModal('studentModal')">Close</button>
+      </div>
+      <form onsubmit="submitRegisterStudent(event)">
+        <div class="form-group mb-1">
+          <label>Full Name *</label>
+          <input type="text" name="name" required placeholder="e.g., Priya Nair" />
+        </div>
+        <div class="form-grid mb-1">
+          <div class="form-group">
+            <label>Roll Number *</label>
+            <input type="text" name="roll_number" required placeholder="e.g., CS24B102" />
+          </div>
+          <div class="form-group">
+            <label>Semester</label>
+            <input type="number" name="semester" min="1" max="8" value="3" required />
+          </div>
+        </div>
+        <div class="form-group mb-1">
+          <label>Branch</label>
+          <input type="text" name="branch" value="Computer Science & Engineering" required />
+        </div>
+        <div class="form-grid mb-2">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" placeholder="student@college.edu" />
+          </div>
+          <div class="form-group">
+            <label>Daily Study Target (hrs)</label>
+            <input type="number" step="0.5" min="0.5" max="14" name="daily_target_hours" value="4.0" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Create &amp; Switch Profile</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Performance Analyzer{% endblock %}
+{% block header_title %}Academic Performance Analyzer{% endblock %}
+
+{% block content %}
+<div class="card mb-2">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Enter or Update Subject Examination Marks</div>
+      <div class="card-subtitle">Automatically calculates total, percentage, grade, weak subjects, and recommendations</div>
+    </div>
+  </div>
+  <form onsubmit="saveMarks(event)">
+    <div class="form-grid mb-1">
+      <div class="form-group">
+        <label>Subject *</label>
+        <select id="markSubjectId"></select>
+      </div>
+      <div class="form-group">
+        <label>Or New Subject Name</label>
+        <input type="text" id="markNewSubject" placeholder="Optional if not in dropdown" />
+      </div>
+      <div class="form-group">
+        <label>Internal Marks (e.g. /30)</label>
+        <input type="number" step="0.5" min="0" id="markInternal" required value="20" />
+      </div>
+      <div class="form-group">
+        <label>Assignment Marks (e.g. /20)</label>
+        <input type="number" step="0.5" min="0" id="markAssignment" required value="15" />
+      </div>
+      <div class="form-group">
+        <label>Test Marks (e.g. /50)</label>
+        <input type="number" step="0.5" min="0" id="markTest" required value="35" />
+      </div>
+      <div class="form-group">
+        <label>Maximum Marks</label>
+        <input type="number" step="1" min="1" id="markMax" required value="100" />
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save &amp; Analyze Marks</button>
+  </form>
+</div>
+
+<!-- Overall Summary KPIs -->
+<div class="grid-kpi">
+  <div class="kpi-card">
+    <div class="kpi-label">Overall Percentage</div>
+    <div class="kpi-value" id="perfOverallPct">0%</div>
+    <div class="kpi-foot" id="perfOverallGrade">Grade: N/A</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average Marks</div>
+    <div class="kpi-value" id="perfAvgMarks">0</div>
+    <div class="kpi-foot" id="perfTotalObtained">0 / 0 total</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Strong Subjects (&ge;75%)</div>
+    <div class="kpi-value" id="perfStrongCount">0</div>
+    <div class="kpi-foot" id="perfStrongNames">-</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Weak Subjects (&lt;60%)</div>
+    <div class="kpi-value" id="perfWeakCount" style="color:var(--danger);">0</div>
+    <div class="kpi-foot" id="perfWeakNames">-</div>
+  </div>
+</div>
+
+<!-- Charts: Bar, Pie, Component Progress -->
+<div class="grid-3 mb-2">
+  <div class="card">
+    <div class="card-title mb-1">Subject Marks Bar Chart</div>
+    <div class="chart-box"><canvas id="perfBarChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title mb-1">Score Share Pie Chart</div>
+    <div class="chart-box"><canvas id="perfPieChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title mb-1">Component Analysis (Unit 8 ABCs)</div>
+    <div class="chart-box"><canvas id="perfComponentChart"></canvas></div>
+  </div>
+</div>
+
+<!-- Subject Performance Table -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Subject-Wise Detailed Evaluation &amp; Recommendations</div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Internal</th>
+          <th>Assignment</th>
+          <th>Test</th>
+          <th>Total / Max</th>
+          <th>Percentage</th>
+          <th>Grade</th>
+          <th>Status</th>
+          <th>Recommendation</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="perfTbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let perfCache = null;
+
+async function loadPerformance() {
+  try {
+    const data = await apiRequest("/api/performance/analysis");
+    perfCache = data;
+    const sel = document.getElementById("markSubjectId");
+    sel.innerHTML = (data.subjects_list || []).map(s => `<option value="${s.subject_id}">${escapeHtml(s.subject_name)}</option>`).join("");
+
+    document.getElementById("perfOverallPct").textContent = `${data.overall_percentage}%`;
+    document.getElementById("perfOverallGrade").textContent = `Overall Grade: ${data.overall_grade}`;
+    document.getElementById("perfAvgMarks").textContent = data.average_marks;
+    document.getElementById("perfTotalObtained").textContent = `${data.total_obtained} / ${data.total_max}`;
+    document.getElementById("perfStrongCount").textContent = data.strong_subjects.length;
+    document.getElementById("perfStrongNames").textContent = data.strong_subjects.map(s => s.subject_name).join(", ") || "None";
+    document.getElementById("perfWeakCount").textContent = data.weak_subjects.length;
+    document.getElementById("perfWeakNames").textContent = data.weak_subjects.map(s => s.subject_name).join(", ") || "None";
+
+    renderPerfTable(data.subjects || []);
+    renderPerfCharts(data);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderPerfTable(subjects) {
+  const tbody = document.getElementById("perfTbody");
+  if (!subjects.length) {
+    tbody.innerHTML = `<tr><td colspan="10">No marks recorded yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = subjects
+    .map(s => `
+      <tr>
+        <td><strong>${escapeHtml(s.subject_name)}</strong></td>
+        <td>${s.internal_marks}</td>
+        <td>${s.assignment_marks}</td>
+        <td>${s.test_marks}</td>
+        <td>${s.total_marks} / ${s.max_marks}</td>
+        <td><strong>${s.percentage}%</strong></td>
+        <td><span class="badge badge-primary">${s.grade}</span></td>
+        <td><span class="badge ${s.category === "Weak" ? "badge-danger" : s.category === "Strong" ? "badge-success" : "badge-warning"}">${s.category}</span></td>
+        <td style="font-size:0.8rem; max-width:260px;">${escapeHtml(s.recommendation)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="deleteMark(${s.mark_id})">Delete</button></td>
+      </tr>
+    `)
+    .join("");
+}
+
+function renderPerfCharts(data) {
+  const subjs = data.subjects || [];
+  renderBarChart(
+    "perfBarChart",
+    subjs.map(s => s.subject_name),
+    [
+      {
+        label: "Percentage (%)",
+        data: subjs.map(s => s.percentage),
+        backgroundColor: subjs.map(s => (s.percentage < 60 ? "#ef4444" : s.percentage >= 75 ? "#10b981" : "#2563eb")),
+        borderRadius: 6,
+      },
+    ],
+    "%"
+  );
+
+  renderDoughnutChart(
+    "perfPieChart",
+    subjs.map(s => s.subject_name),
+    subjs.map(s => s.total_marks),
+    ["#2563eb", "#7c3aed", "#10b981", "#f59e0b", "#ef4444", "#06b6d4"]
+  );
+
+  const comp = data.component_breakdown || [];
+  renderLineChart(
+    "perfComponentChart",
+    comp.map(c => c.category),
+    [
+      {
+        label: "Component Average %",
+        data: comp.map(c => c.average_pct),
+        borderColor: "#7c3aed",
+        backgroundColor: "rgba(124, 58, 237, 0.2)",
+        fill: true,
+        tension: 0.35,
+      },
+    ]
+  );
+}
+
+async function saveMarks(e) {
+  e.preventDefault();
+  const newName = document.getElementById("markNewSubject").value.trim();
+  const payload = {
+    subject_id: newName ? null : Number(document.getElementById("markSubjectId").value),
+    subject_name: newName,
+    internal_marks: Number(document.getElementById("markInternal").value),
+    assignment_marks: Number(document.getElementById("markAssignment").value),
+    test_marks: Number(document.getElementById("markTest").value),
+    max_marks: Number(document.getElementById("markMax").value),
+  };
+  try {
+    await apiRequest("/api/marks", { method: "POST", body: JSON.stringify(payload) });
+    document.getElementById("markNewSubject").value = "";
+    showToast("Marks saved and analyzed!", "success");
+    loadPerformance();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteMark(id) {
+  try {
+    await apiRequest(`/api/marks/${id}`, { method: "DELETE" });
+    showToast("Mark record deleted.", "success");
+    loadPerformance();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+window.addEventListener("themeChanged", () => {
+  if (perfCache) renderPerfCharts(perfCache);
+});
+
+document.addEventListener("DOMContentLoaded", loadPerformance);
+</script>
+{% endblock %}

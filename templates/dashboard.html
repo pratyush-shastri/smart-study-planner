@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block header_title %}Academic Overview Dashboard{% endblock %}
+
+{% block content %}
+<div id="emptyNotice" class="alert-banner alert-info" style="display:none;">
+  <div>
+    <strong>No student profile active.</strong> Click <strong>Load Demo Data</strong> in the top bar to populate Rahul Sharma's complete dataset, or click <strong>+ Register Student</strong>.
+  </div>
+</div>
+
+<div id="dashboardRoot" style="display:none;">
+  <div class="hero-banner">
+    <div>
+      <h2 id="welcomeTitle">Welcome back!</h2>
+      <p id="dailySummaryText">Loading your daily study summary...</p>
+    </div>
+    <div class="flex-gap">
+      <a href="/planner" class="btn btn-secondary" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.3);">Open Study Planner</a>
+      <a href="/concepts" class="btn btn-secondary" style="background:#fff; color:#1e1b4b;">Open APP Code Lab</a>
+    </div>
+  </div>
+
+  <div id="deadlineWarningBox" class="alert-banner alert-warning" style="display:none;"></div>
+
+  <!-- KPI Summary Cards -->
+  <div class="grid-kpi">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Subjects</div>
+      <div class="kpi-value" id="kpiSubjects">0</div>
+      <div class="kpi-foot">Enrolled this semester</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Study Hours</div>
+      <div class="kpi-value" id="kpiHours">0h</div>
+      <div class="kpi-foot" id="kpiWeeklyHours">0h completed this week</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Completed Assignments</div>
+      <div class="kpi-value" id="kpiCompleted">0</div>
+      <div class="kpi-foot">Submitted on record</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Pending Assignments</div>
+      <div class="kpi-value" id="kpiPending">0</div>
+      <div class="kpi-foot" id="kpiOverdue">0 overdue</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Overall Percentage</div>
+      <div class="kpi-value" id="kpiPct">0%</div>
+      <div class="kpi-foot" id="kpiGrade">Grade: N/A</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Average Marks</div>
+      <div class="kpi-value" id="kpiAvgMarks">0</div>
+      <div class="kpi-foot">Across evaluated subjects</div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="grid-2 mb-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Weekly Study Progress</div>
+          <div class="card-subtitle">Planned vs completed study hours (Mon–Sun)</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="dashWeeklyChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Subject-Wise Performance</div>
+          <div class="card-subtitle">Percentage across subjects (60% target line)</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="dashPerfChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Today's Plan + Upcoming Deadlines + Recent Activities -->
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Today's Study Sessions</div>
+        <a href="/planner" class="btn btn-secondary btn-sm">Manage</a>
+      </div>
+      <div id="todaySessionsList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Upcoming &amp; Overdue Deadlines</div>
+        <a href="/assignments" class="btn btn-secondary btn-sm">View All</a>
+      </div>
+      <div id="upcomingDeadlinesList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Recent Activities</div>
+        <a href="/recommendations" class="btn btn-secondary btn-sm">Advice</a>
+      </div>
+      <div id="recentActivitiesList"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedDashboard = null;
+
+async function loadDashboard() {
+  try {
+    const data = await apiRequest("/api/dashboard");
+    if (data.empty) {
+      document.getElementById("emptyNotice").style.display = "flex";
+      document.getElementById("dashboardRoot").style.display = "none";
+      return;
+    }
+    cachedDashboard = data;
+    document.getElementById("emptyNotice").style.display = "none";
+    document.getElementById("dashboardRoot").style.display = "block";
+
+    const st = data.student;
+    const k = data.kpis;
+    document.getElementById("welcomeTitle").textContent = `Welcome back, ${st.name}!`;
+    document.getElementById("dailySummaryText").textContent =
+      `Roll No: ${st.roll_number} | Sem ${st.semester} (${st.branch}) | Today's Completed Study: ${data.study_stats.daily_hours}h / ${st.daily_target_hours}h target | Weekly Adherence: ${data.study_stats.adherence_percentage}%`;
+
+    const warnBox = document.getElementById("deadlineWarningBox");
+    if (data.approaching_warnings.length > 0 || data.overdue_deadlines.length > 0) {
+      const msgs = [];
+      if (data.overdue_deadlines.length > 0) msgs.push(`${data.overdue_deadlines.length} overdue assignment(s)`);
+      msgs.push(...data.approaching_warnings);
+      warnBox.innerHTML = `<div><strong>Deadline Alert:</strong> ${msgs.map(escapeHtml).join(" &bull; ")}</div>`;
+      warnBox.style.display = "flex";
+    } else {
+      warnBox.style.display = "none";
+    }
+
+    document.getElementById("kpiSubjects").textContent = k.total_subjects;
+    document.getElementById("kpiHours").textContent = `${k.total_study_hours}h`;
+    document.getElementById("kpiWeeklyHours").textContent = `${k.weekly_study_hours}h completed this week`;
+    document.getElementById("kpiCompleted").textContent = k.completed_assignments;
+    document.getElementById("kpiPending").textContent = k.pending_assignments;
+    document.getElementById("kpiOverdue").textContent = `${k.overdue_assignments} overdue`;
+    document.getElementById("kpiPct").textContent = `${k.overall_percentage}%`;
+    document.getElementById("kpiGrade").textContent = `Overall Grade: ${k.overall_grade}`;
+    document.getElementById("kpiAvgMarks").textContent = k.average_marks;
+
+    renderDashboardCharts(data);
+    renderDashboardLists(data);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderDashboardCharts(data) {
+  const days = data.weekly_calendar.days || [];
+  renderBarChart(
+    "dashWeeklyChart",
+    days.map(d => d.short_day),
+    [
+      { label: "Planned (hrs)", data: days.map(d => d.total_hours), backgroundColor: "rgba(37, 99, 235, 0.35)", borderRadius: 6 },
+      { label: "Completed (hrs)", data: days.map(d => d.completed_hours), backgroundColor: "#7c3aed", borderRadius: 6 },
+    ],
+    "Hours"
+  );
+
+  const subjs = data.performance.subjects || [];
+  renderBarChart(
+    "dashPerfChart",
+    subjs.map(s => s.subject_name),
+    [
+      {
+        label: "Percentage (%)",
+        data: subjs.map(s => s.percentage),
+        backgroundColor: subjs.map(s => (s.percentage < 60 ? "#ef4444" : s.percentage >= 75 ? "#7c3aed" : "#2563eb")),
+        borderRadius: 6,
+      },
+    ],
+    "%"
+  );
+}
+
+function renderDashboardLists(data) {
+  const todayEl = document.getElementById("todaySessionsList");
+  if (!data.today_sessions.length) {
+    todayEl.innerHTML = `<p class="card-subtitle">No sessions scheduled for today.</p>`;
+  } else {
+    todayEl.innerHTML = data.today_sessions
+      .map(s => `
+        <div class="session-chip ${s.status === "Completed" ? "completed" : ""} mb-1">
+          <div class="flex-between">
+            <strong>${escapeHtml(s.subject_name)}</strong>
+            <span class="badge ${s.status === "Completed" ? "badge-success" : "badge-primary"}">${s.status}</span>
+          </div>
+          <div style="color:var(--text-muted); margin-top:2px;">${s.start_time} &bull; ${s.duration_hours}h &bull; ${escapeHtml(s.topic || "Study block")}</div>
+          ${s.status !== "Completed" ? `<button class="btn btn-success btn-sm mt-1" onclick="completeDashSession(${s.session_id})">Mark Completed</button>` : ""}
+        </div>
+      `)
+      .join("");
+  }
+
+  const deadEl = document.getElementById("upcomingDeadlinesList");
+  const combinedDeadlines = [...data.overdue_deadlines, ...data.upcoming_deadlines].slice(0, 5);
+  if (!combinedDeadlines.length) {
+    deadEl.innerHTML = `<p class="card-subtitle">All assignments completed!</p>`;
+  } else {
+    deadEl.innerHTML = combinedDeadlines
+      .map(a => `
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color);">
+          <div class="flex-between">
+            <strong style="font-size:0.86rem;">${escapeHtml(a.title)}</strong>
+            <span class="badge ${a.is_overdue ? "badge-danger" : a.is_approaching ? "badge-warning" : "badge-primary"}">
+              ${a.is_overdue ? "Overdue" : `${a.days_remaining}d left`}
+            </span>
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(a.subject_name)} &bull; Due ${a.due_date} &bull; ${a.priority}</div>
+        </div>
+      `)
+      .join("");
+  }
+
+  const actEl = document.getElementById("recentActivitiesList");
+  if (!data.activities.length) {
+    actEl.innerHTML = `<p class="card-subtitle">No recent activities logged.</p>`;
+  } else {
+    actEl.innerHTML = data.activities
+      .map(act => `
+        <div style="padding:0.5rem 0; border-bottom:1px solid var(--border-color); font-size:0.83rem;">
+          <span class="badge badge-purple">${escapeHtml(act.action_type)}</span>
+          <div style="margin-top:3px;">${escapeHtml(act.message)}</div>
+        </div>
+      `)
+      .join("");
+  }
+}
+
+async function completeDashSession(sessionId) {
+  try {
+    await apiRequest(`/api/sessions/${sessionId}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: "Completed" }),
+    });
+    showToast("Session marked as completed!", "success");
+    loadDashboard();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+window.addEventListener("themeChanged", () => {
+  if (cachedDashboard) renderDashboardCharts(cachedDashboard);
+});
+
+document.addEventListener("DOMContentLoaded", loadDashboard);
+</script>
+{% endblock %}

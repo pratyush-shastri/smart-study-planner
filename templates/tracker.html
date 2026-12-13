@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Study Hours Tracker{% endblock %}
+{% block header_title %}Study Hours &amp; Productivity Tracker{% endblock %}
+
+{% block content %}
+<div class="grid-kpi">
+  <div class="kpi-card">
+    <div class="kpi-label">Today's Completed Hours</div>
+    <div class="kpi-value" id="trkDaily">0h</div>
+    <div class="kpi-foot" id="trkTarget">Target: 4h/day</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Weekly Completed Hours</div>
+    <div class="kpi-value" id="trkWeekly">0h</div>
+    <div class="kpi-foot" id="trkWeeklyPlanned">0h planned this week</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Monthly Study Hours</div>
+    <div class="kpi-value" id="trkMonthly">0h</div>
+    <div class="kpi-foot">Current calendar month</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Plan Adherence Rate</div>
+    <div class="kpi-value" id="trkAdherence">0%</div>
+    <div class="kpi-foot">Actual vs planned time</div>
+  </div>
+</div>
+
+<div class="grid-2 mb-2">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Log Completed Study Session</div>
+    </div>
+    <form onsubmit="logStudyHours(event)">
+      <div class="form-grid mb-1">
+        <div class="form-group">
+          <label>Subject *</label>
+          <select id="trkSubject" required></select>
+        </div>
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="trkDate" required />
+        </div>
+        <div class="form-group">
+          <label>Planned Hours</label>
+          <input type="number" step="0.5" min="0.5" id="trkPlanned" value="2.0" required />
+        </div>
+        <div class="form-group">
+          <label>Actual Completed Hours *</label>
+          <input type="number" step="0.5" min="0.5" id="trkDuration" value="2.0" required />
+        </div>
+      </div>
+      <div class="form-group mb-1">
+        <label>Topics Covered</label>
+        <input type="text" id="trkTopic" placeholder="e.g., Completed 2 chapters and numericals" />
+      </div>
+      <button type="submit" class="btn btn-primary">Record Study Session</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Planned vs Actual Study Time by Subject</div>
+    </div>
+    <div class="chart-box"><canvas id="trkSubjectChart"></canvas></div>
+  </div>
+</div>
+
+<div class="card mb-2">
+  <div class="card-header">
+    <div class="card-title">Daily Study Trend (Planned vs Actual)</div>
+  </div>
+  <div class="chart-box"><canvas id="trkTrendChart"></canvas></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Study Session Log History</div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Subject</th>
+          <th>Topic</th>
+          <th>Planned</th>
+          <th>Actual</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="trkTbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let trackerCache = null;
+
+async function loadTracker() {
+  try {
+    const data = await apiRequest("/api/tracker/stats");
+    trackerCache = data;
+    const st = data.stats;
+    document.getElementById("trkDaily").textContent = `${st.daily_hours}h`;
+    document.getElementById("trkTarget").textContent = `Daily target: ${st.daily_target}h`;
+    document.getElementById("trkWeekly").textContent = `${st.weekly_hours}h`;
+    document.getElementById("trkWeeklyPlanned").textContent = `${st.weekly_planned_hours}h planned this week`;
+    document.getElementById("trkMonthly").textContent = `${st.monthly_hours}h`;
+    document.getElementById("trkAdherence").textContent = `${st.adherence_percentage}%`;
+
+    const sel = document.getElementById("trkSubject");
+    sel.innerHTML = (data.subjects || []).map(s => `<option value="${s.subject_id}">${escapeHtml(s.subject_name)}</option>`).join("");
+
+    renderTrackerCharts(st);
+    renderTrackerTable(data.sessions || []);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderTrackerCharts(st) {
+  const bySubj = st.by_subject || [];
+  renderBarChart(
+    "trkSubjectChart",
+    bySubj.map(x => x.subject),
+    [
+      { label: "Planned (h)", data: bySubj.map(x => x.planned), backgroundColor: "rgba(37, 99, 235, 0.38)", borderRadius: 6 },
+      { label: "Actual Completed (h)", data: bySubj.map(x => x.actual), backgroundColor: "#10b981", borderRadius: 6 },
+    ],
+    "Hours"
+  );
+
+  const trend = st.daily_trend || [];
+  renderLineChart(
+    "trkTrendChart",
+    trend.map(x => x.date),
+    [
+      { label: "Planned (h)", data: trend.map(x => x.planned), borderColor: "#2563eb", tension: 0.3 },
+      { label: "Actual Completed (h)", data: trend.map(x => x.actual), borderColor: "#7c3aed", backgroundColor: "rgba(124,58,237,0.16)", fill: true, tension: 0.3 },
+    ]
+  );
+}
+
+function renderTrackerTable(sessions) {
+  const tbody = document.getElementById("trkTbody");
+  if (!sessions.length) {
+    tbody.innerHTML = `<tr><td colspan="7">No sessions logged yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = sessions
+    .map(s => `
+      <tr>
+        <td>${s.session_date}</td>
+        <td>${s.start_time}</td>
+        <td><strong>${escapeHtml(s.subject_name)}</strong></td>
+        <td>${escapeHtml(s.topic || "-")}</td>
+        <td>${s.planned_hours}h</td>
+        <td>${s.status === "Completed" ? `${s.duration_hours}h` : "0h"}</td>
+        <td><span class="badge ${s.status === "Completed" ? "badge-success" : "badge-warning"}">${s.status}</span></td>
+      </tr>
+    `)
+    .join("");
+}
+
+async function logStudyHours(e) {
+  e.preventDefault();
+  try {
+    await apiRequest("/api/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        subject_id: Number(document.getElementById("trkSubject").value),
+        session_date: document.getElementById("trkDate").value,
+        start_time: new Date().toTimeString().slice(0, 5),
+        planned_hours: Number(document.getElementById("trkPlanned").value),
+        duration_hours: Number(document.getElementById("trkDuration").value),
+        topic: document.getElementById("trkTopic").value,
+        status: "Completed",
+      }),
+    });
+    document.getElementById("trkTopic").value = "";
+    showToast("Completed study session recorded!", "success");
+    loadTracker();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+window.addEventListener("themeChanged", () => {
+  if (trackerCache) renderTrackerCharts(trackerCache.stats);
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("trkDate").value = new Date().toISOString().slice(0, 10);
+  loadTracker();
+});
+</script>
+{% endblock %}
